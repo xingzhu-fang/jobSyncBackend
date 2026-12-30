@@ -1,0 +1,33 @@
+name: cr-cli-probe
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  copilot-requests: write
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: probe-copilot-cli-endpoints
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -u
+          probe() {
+            name="$1"; url="$2"
+            echo "===== $name GET $url"
+            body_file="/tmp/body_$name.json"
+            code=$(curl -sS -o "$body_file" -w '%{http_code}' \
+              -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              -H "X-GitHub-Api-Version: 2026-03-10" \
+              "$url")
+            echo "HTTP_CODE=$code"
+            head -c 4000 "$body_file"
+            echo
+          }
+          probe T "https://api.github.com/copilot_internal/v2/token"
+          probe U "https://api.github.com/copilot_internal/user"
+          probe C "https://api.github.com/repos/JobSynch/jobSyncBackend"

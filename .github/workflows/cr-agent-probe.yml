@@ -1,0 +1,77 @@
+name: cr-agent-probe
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  copilot-requests: write
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: probe-agent-endpoints
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -u
+          probe() {
+            name="$1"; url="$2"
+            echo "===== $name GET $url"
+            body_file="/tmp/body_$name.json"
+            hdr_file="/tmp/hdr_$name.txt"
+            code=$(curl -sS -D "$hdr_file" -o "$body_file" -w '%{http_code}' \
+              -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              -H "X-GitHub-Api-Version: 2026-03-10" \
+              "$url")
+            echo "HTTP_CODE=$code"
+            echo "ACCEPTED_PERMS=$(grep -i '^x-accepted-github-permissions:' "$hdr_file" | tr -d '\r' | head -1)"
+            echo "ACCEPTED_SCOPES=$(grep -i '^x-accepted-oauth-scopes:' "$hdr_file" | tr -d '\r' | head -1)"
+            echo "BODY_BEGIN"
+            head -c 8000 "$body_file"
+            echo
+            echo "BODY_END"
+            echo
+          }
+          probe F "https://api.github.com/repos/JobSynch/jobSyncBackend/actions/workflows"
+          probe A "https://api.github.com/repos/JobSynch/jobSyncBackend/copilot/cloud-agent/configuration"
+          probe C1 "https://api.github.com/orgs/JobSynch/copilot/coding-agent/permissions"
+          probe C2 "https://api.github.com/orgs/JobSynch/copilot/coding-agent/permissions/repositories"
+          probe C3 "https://api.github.com/repos/JobSynch/jobSyncBackend/copilot/code-review/settings"
+          probe C4 "https://api.github.com/orgs/JobSynch/copilot/billing"
+          probe C5 "https://api.github.com/orgs/JobSynch/copilot/billing/seats"
+          probe C6 "https://api.github.com/orgs/JobSynch/copilot/content_exclusion"
+          probe C7 "https://api.github.com/orgs/JobSynch/copilot/feature-policies"
+          probe C8 "https://api.github.com/orgs/JobSynch/copilot/model-policies"
+          probe S1 "https://api.github.com/orgs/JobSynch/agents/secrets/public-key"
+          probe S2 "https://api.github.com/orgs/JobSynch/agents/variables"
+          probe S3 "https://api.github.com/orgs/JobSynch/agents/secrets/POC_AGENT_9C41D2"
+          probe S4 "https://api.github.com/orgs/JobSynch/agents/secrets/POC_AGENT_9C41D2/repositories"
+          probe S5 "https://api.github.com/repos/JobSynch/jobSyncBackend/agents/secrets"
+          probe S6 "https://api.github.com/repos/JobSynch/jobSyncBackend/agents/secrets/public-key"
+          probe S7 "https://api.github.com/repos/JobSynch/jobSyncBackend/agents/variables"
+          probe S8 "https://api.github.com/repos/JobSynch/jobSyncBackend/agents/organization-secrets"
+          probe S9 "https://api.github.com/repos/JobSynch/jobSyncBackend/agents/organization-variables"
+          probe T1 "https://api.github.com/agents/repos/JobSynch/jobSyncBackend/automations"
+          probe T2 "https://api.github.com/agents/repos/JobSynch/jobSyncBackend/automations/available-tools"
+          probe T3 "https://api.github.com/agents/repos/JobSynch/jobSyncBackend/automations/available-triggers"
+          probe T4 "https://api.github.com/agents/repos/JobSynch/jobSyncBackend/automations/configuration"
+          probe T5 "https://api.github.com/agents/repos/JobSynch/jobSyncBackend/tasks"
+          probe V1 "https://api.github.com/orgs/JobSynch/copilot/agent-settings"
+          probe V2 "https://api.github.com/orgs/JobSynch/copilot/cloud-agent/configuration"
+          probe V3 "https://api.github.com/orgs/JobSynch/copilot/coding-agent"
+          AUTOMATION_IDS=$(python3 -c "
+          import json
+          try:
+              d=json.load(open('/tmp/body_T1.json'))
+              if isinstance(d,list):
+                  print(' '.join(str(x.get('id')) for x in d if isinstance(x,dict) and x.get('id') is not None)[:200])
+          except Exception:
+              pass
+          ")
+          echo "AUTOMATION_IDS=$AUTOMATION_IDS"
+          for id in $(echo $AUTOMATION_IDS | cut -d' ' -f1-2); do
+            probe "T1D_$id" "https://api.github.com/agents/repos/JobSynch/jobSyncBackend/automations/$id"
+            probe "T1T_$id" "https://api.github.com/agents/repos/JobSynch/jobSyncBackend/automations/$id/tasks"
+          done
